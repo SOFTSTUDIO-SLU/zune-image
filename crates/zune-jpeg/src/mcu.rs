@@ -137,8 +137,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
             self.reset_params();
 
-            mcu_width = ((self.info.width + 7) / 8) as usize;
-            mcu_height = ((self.info.height + 7) / 8) as usize;
+            // In usize: a width or height of 65535 would overflow the u16 sum.
+            mcu_width = usize::from(self.info.width).div_ceil(8);
+            mcu_height = usize::from(self.info.height).div_ceil(8);
         }
         let width = usize::from(self.info.width);
 
