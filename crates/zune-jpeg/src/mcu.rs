@@ -217,6 +217,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             };
 
             for i in 0..rows {
+                crate::cancel::check(self.cancel.as_ref())?;
                 if stream.overread_by > 0 {
                     pixels.get_mut(pixels_written..).map(|v| v.fill(128));
                     if self.options.strict_mode() {
@@ -385,6 +386,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
         // dequantize and idct have been performed, only color convert.
         for i in 0..mcu_height {
+            crate::cancel::check(self.cancel.as_ref())?;
             // All the data is already in the right order, we just need to be able to pass it to
             // the post_process & upsample method. That expects all the data to be stored as one
             // row of MCUs in each component's `raw_coeff`.

@@ -56,7 +56,10 @@ pub enum DecodeErrors {
     /// the estimate, then the limit, in bytes
     MemoryLimitExceeded(usize, usize),
     /// The allocator refused a buffer of this many bytes
-    OutOfMemory(usize)
+    OutOfMemory(usize),
+    /// The check set with [`JpegDecoder::set_cancel`](crate::JpegDecoder::set_cancel)
+    /// answered yes
+    Cancelled
 }
 
 #[cfg(feature = "std")]
@@ -106,6 +109,7 @@ impl Debug for DecodeErrors {
             Self::IoErrors(error)=>write!(f,"I/O errors {error:?}"),
             Self::MemoryLimitExceeded(needed, limit) => write!(f, "Decoding needs about {needed} bytes, more than the memory limit of {limit} bytes"),
             Self::OutOfMemory(bytes) => write!(f, "Could not allocate {bytes} bytes"),
+            Self::Cancelled => write!(f, "Decoding was cancelled"),
         }
     }
 }

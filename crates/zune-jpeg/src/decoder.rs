@@ -18,6 +18,7 @@ use zune_core::colorspace::ColorSpace;
 use zune_core::log::{error, trace, warn};
 use zune_core::options::DecoderOptions;
 
+use crate::cancel::CancelHandle;
 use crate::color_convert::choose_ycbcr_to_rgb_convert_func;
 use crate::components::{Components, SampleRatios};
 use crate::errors::{DecodeErrors, UnsupportedSchemes};
@@ -174,6 +175,8 @@ pub struct JpegDecoder<T> {
     pub(crate) max_memory: Option<usize>,
     /// Whether to look for SOI past leading bytes, see [`JpegDecoder::set_skip_before_soi`]
     pub(crate) skip_before_soi: bool,
+    /// The check that stops a decode, see [`JpegDecoder::set_cancel`]
+    pub(crate) cancel: Option<CancelHandle>,
     /// The bytes skipped before SOI, see [`JpegDecoder::bytes_before_soi`]
     pub(crate) bytes_before_soi: usize,
     /// Whether a scan ran out of data, see [`JpegDecoder::ran_out_of_data`]
@@ -271,6 +274,7 @@ where
             extended_xmp_segments: vec![],
             max_memory:        None,
             skip_before_soi:   false,
+            cancel:            None,
             bytes_before_soi:  0,
             ran_out_of_data:   false,
             adobe_transform:   None,
@@ -313,6 +317,18 @@ where
     #[must_use]
     pub const fn max_memory(&self) -> Option<usize> {
         self.max_memory
+    }
+
+    /// Set a check that stops decoding once it answers yes, or `None` for none (the default)
+    ///
+    /// [`decode`](Self::decode) and [`decode_into`](Self::decode_into) ask it once per row of
+    /// MCUs in every scan, and once per row of MCUs in every pass over the decoded rows after
+    /// the scans (the inverse DCT of a progressive image, upsampling and colour conversion),
+    /// and return [`DecodeErrors::Cancelled`] once it answers yes, in strict and lenient mode
+    /// alike. The work between two checks is one row of MCUs: at most 16 rows of samples of
+    /// the image width per component.
+    pub fn set_cancel(&mut self, cancel: Option<CancelHandle>) {
+        self.cancel = cancel;
     }
 
     /// Whether, in lenient mode, data that does not start with the SOI marker is searched for

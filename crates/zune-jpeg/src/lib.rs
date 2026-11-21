@@ -170,9 +170,11 @@ extern crate core;
 pub use zune_core;
 
 pub use crate::components::SampleRatios;
+pub use crate::cancel::CancelHandle;
 pub use crate::decoder::{ColorTransform, ImageInfo, JpegDecoder};
 pub use crate::marker::Marker;
 mod bitstream;
+mod cancel;
 mod color_convert;
 mod components;
 mod decoder;

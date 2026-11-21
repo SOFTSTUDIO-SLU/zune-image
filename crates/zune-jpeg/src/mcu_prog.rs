@@ -114,7 +114,8 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
         let result = self.parse_entropy_coded_data(&mut stream, &mut block);
 
         if result.is_err() {
-            return if self.options.strict_mode() {
+            // A cancelled decode stops in lenient mode too.
+            return if self.options.strict_mode() || matches!(result, Err(DecodeErrors::Cancelled)) {
                 Err(result.err().unwrap())
             } else {
                 error!("{}", result.err().unwrap());
@@ -162,7 +163,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
                     // Do not error out too fast, allows the decoder to continue as much as possible
                     // even after errors
                     if result.is_err() {
-                        return if self.options.strict_mode() {
+                        return if self.options.strict_mode()
+                            || matches!(result, Err(DecodeErrors::Cancelled))
+                        {
                             Err(result.err().unwrap())
                         } else {
                             error!("{}", result.err().unwrap());
@@ -273,6 +276,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             let mcu_height = (self.info.height as usize * component.vertical_sample).div_ceil(self.v_max * 8);
 
             for i in 0..mcu_height {
+                crate::cancel::check(self.cancel.as_ref())?;
                 for j in 0..mcu_width {
                     if stream.padding_consumed() {
                         // The data ran out in an earlier block (see check_ran_out).
@@ -404,6 +408,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             // Components shall not be interleaved in progressive mode, except for
             // the DC coefficients in the first scan for each component of a progressive frame.
             for i in 0..self.mcu_y {
+                crate::cancel::check(self.cancel.as_ref())?;
                 for j in 0..self.mcu_x {
                     if stream.padding_consumed() {
                         // The data ran out in an earlier MCU (see check_ran_out).
@@ -607,6 +612,7 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
         // dequantize, idct and color convert.
         for i in 0..mcu_height {
+            crate::cancel::check(self.cancel.as_ref())?;
             'component: for (position, component) in &mut self.components.iter_mut().enumerate() {
                 if !component.needed {
                     continue 'component;
