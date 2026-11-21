@@ -321,12 +321,11 @@ where
 
     /// Set a check that stops decoding once it answers yes, or `None` for none (the default)
     ///
-    /// [`decode`](Self::decode) and [`decode_into`](Self::decode_into) ask it once per row of
-    /// MCUs in every scan, and once per row of MCUs in every pass over the decoded rows after
-    /// the scans (the inverse DCT of a progressive image, upsampling and colour conversion),
-    /// and return [`DecodeErrors::Cancelled`] once it answers yes, in strict and lenient mode
-    /// alike. The work between two checks is one row of MCUs: at most 16 rows of samples of
-    /// the image width per component.
+    /// [`decode`](Self::decode) and [`decode_into`](Self::decode_into) ask it in every scan and
+    /// in every pass over the decoded rows after the scans (the inverse DCT of a progressive
+    /// image, upsampling and colour conversion), before a row of MCUs, about once per 65,536
+    /// samples of work and at least once per row of MCUs, and return
+    /// [`DecodeErrors::Cancelled`] once it answers yes, in strict and lenient mode alike.
     pub fn set_cancel(&mut self, cancel: Option<CancelHandle>) {
         self.cancel = cancel;
     }

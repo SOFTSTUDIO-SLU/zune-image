@@ -275,8 +275,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
             let mcu_width = (self.info.width as usize * component.horizontal_sample).div_ceil(self.h_max * 8);
             let mcu_height = (self.info.height as usize * component.vertical_sample).div_ceil(self.v_max * 8);
 
+            let step = crate::cancel::every(mcu_width * 64);
             for i in 0..mcu_height {
-                crate::cancel::check(self.cancel.as_ref())?;
+                crate::cancel::check(self.cancel.as_ref(), i, step)?;
                 for j in 0..mcu_width {
                     if stream.padding_consumed() {
                         // The data ran out in an earlier block (see check_ran_out).
@@ -407,8 +408,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
             // Components shall not be interleaved in progressive mode, except for
             // the DC coefficients in the first scan for each component of a progressive frame.
+            let step = crate::cancel::every(usize::from(self.info.width) * 8 * self.v_max * self.components.len());
             for i in 0..self.mcu_y {
-                crate::cancel::check(self.cancel.as_ref())?;
+                crate::cancel::check(self.cancel.as_ref(), i, step)?;
                 for j in 0..self.mcu_x {
                     if stream.padding_consumed() {
                         // The data ran out in an earlier MCU (see check_ran_out).
@@ -611,8 +613,9 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
         let mut pixels_written = 0;
 
         // dequantize, idct and color convert.
+        let step = crate::cancel::every(usize::from(self.info.width) * 8 * self.v_max * self.components.len());
         for i in 0..mcu_height {
-            crate::cancel::check(self.cancel.as_ref())?;
+            crate::cancel::check(self.cancel.as_ref(), i, step)?;
             'component: for (position, component) in &mut self.components.iter_mut().enumerate() {
                 if !component.needed {
                     continue 'component;

@@ -7,8 +7,8 @@
  */
 
 //! A decode stops once the check set with `JpegDecoder::set_cancel` answers yes. The decoder
-//! asks it once per row of MCUs in every scan and in every pass over the decoded rows, so the
-//! work between two checks is one row of MCUs, whatever the image size or coding.
+//! asks it in every scan and in every pass over the decoded rows, before a row of MCUs, about once
+//! per 65,536 samples of work (at least once per row of MCUs), whatever the image size or coding.
 
 mod common;
 
@@ -74,7 +74,7 @@ fn a_check_that_answers_yes_stops_the_decode() {
 
 #[test]
 fn a_check_that_never_answers_yes_changes_nothing() {
-    // 512 x 512 with a 2x2 first component: 32 rows of MCUs.
+    // 512 x 512 with a 2x2 first component: 32 rows of MCUs, 393,216 samples.
     for coding in CODINGS {
         let data = file(512, 512, coding);
         for strict in [true, false] {
@@ -87,7 +87,7 @@ fn a_check_that_never_answers_yes_changes_nothing() {
             );
             let asked = asked.load(Ordering::Relaxed);
             assert!(
-                asked >= 32,
+                asked >= 393_216 / 65_536,
                 "{coding:?}, strict {strict}: asked {asked} times"
             );
         }
@@ -114,9 +114,10 @@ fn the_decode_stops_at_the_check_that_answers_yes() {
 }
 
 #[test]
-fn a_tall_image_asks_the_check_once_per_row_of_mcus() {
-    // 16 x 65535 with a 2x2 first component: 4096 rows of MCUs of one MCU each. The work
-    // between two checks stays one row of MCUs, so the check is asked at least that often.
+fn a_narrow_image_asks_the_check_by_its_samples_not_its_rows() {
+    // 16 x 65535 with a 2x2 first component: 4096 rows of MCUs of one MCU each, 1,572,840
+    // samples. The check is asked about once per 65,536 samples of work, not once per row of
+    // MCUs, so it costs the same per sample as for a wide image.
     let data = file(16, u16::MAX, Coding::Interleaved);
     let options = DecoderOptions::default()
         .set_max_height(usize::from(u16::MAX))
@@ -126,5 +127,6 @@ fn a_tall_image_asks_the_check_once_per_row_of_mcus() {
     decoder.set_cancel(Some(handle));
     decoder.decode().unwrap();
     let asked = asked.load(Ordering::Relaxed);
-    assert!(asked >= 4096, "asked {asked} times");
+    assert!(asked >= 1_572_840 / 65_536, "asked {asked} times");
+    assert!(asked < 4096 / 8, "asked {asked} times");
 }
