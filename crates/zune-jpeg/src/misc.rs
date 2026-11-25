@@ -260,8 +260,13 @@ fn settled_input_colorspace<T: ZByteReaderTrait>(
     }
 
     // check colorspace matches
+    //
+    // The decode reads a plane per component of the colour space from the frame's components,
+    // so the colour space settled on must not need more components than the frame has.
     if colorspace.num_components() > img.components.len() {
-        if colorspace == ColorSpace::YCCK {
+        // YCbCr needs three components: a YCCK flag on a frame of one or two goes to the
+        // mismatch below instead, like any other colour space the frame is too small for.
+        if colorspace == ColorSpace::YCCK && img.components.len() == 3 {
             // Some images may have YCCK format (from adobe app14 segment) which is supposed to be 4 components
             // but only 3 components, see issue https://github.com/etemesi254/zune-image/issues/275
             // So this is the behaviour of other decoders
@@ -286,12 +291,19 @@ fn settled_input_colorspace<T: ZByteReaderTrait>(
                     colorspace.num_components(),
                     img.components.len()
                 );
-                warn!("Defaulting to multisample to decode");
+                // Fall back to the colour space the frame's component count implies. One
+                // component is grey, as the frame header says when no colour flag follows it;
+                // a multi-band colour space of one component has no conversion, so the decode
+                // would fail.
+                if img.components.len() == 1 {
+                    warn!("Defaulting to grayscale to decode");
+                    colorspace = ColorSpace::Luma;
+                } else if img.components.len() > 0 {
+                    warn!("Defaulting to multisample to decode");
 
-                // N/B: We do not post process the color of such, treating it as multiband
-                // is the best option since I am not aware of grayscale+alpha which is the most common
-                // two band format in jpeg.
-                if img.components.len() > 0 {
+                    // N/B: We do not post process the color of such, treating it as multiband
+                    // is the best option since I am not aware of grayscale+alpha which is the most common
+                    // two band format in jpeg.
                     colorspace = ColorSpace::MultiBand(
                         NonZeroU32::new(img.components.len() as u32).unwrap()
                     );

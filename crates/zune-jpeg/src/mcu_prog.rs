@@ -101,8 +101,11 @@ impl<T: ZByteReaderTrait> JpegDecoder<T> {
 
         mcu_width *= 64;
 
-        for i in 0..self.input_colorspace.num_components() {
-            let comp = &self.components[i];
+        // A buffer per component of the colour space, taken from the frame's components: the
+        // settled colour space never needs more than the frame has, and the loop stops at the
+        // frame's last component in any case.
+        let planes = self.input_colorspace.num_components();
+        for (i, comp) in self.components.iter().enumerate().take(planes) {
             let len = mcu_width * comp.vertical_sample * comp.horizontal_sample * mcu_height;
 
             block[i] = try_zeroed_vec(len)?;

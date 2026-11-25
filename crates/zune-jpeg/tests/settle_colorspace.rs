@@ -12,6 +12,8 @@
 
 mod common;
 
+use core::num::NonZeroU32;
+
 use common::color::{flat, Frame};
 use zune_core::bytestream::ZCursor;
 use zune_core::colorspace::ColorSpace;
@@ -55,35 +57,45 @@ fn options(strict: bool, out: ColorSpace) -> DecoderOptions {
 }
 
 #[test]
-fn an_adobe_ycck_flag_on_one_or_two_components_decodes_as_before_the_colour_changes() {
-    // The frame has fewer components than YCCK, so the decoder's rules take it as YCbCr, as
-    // stb_image and libjpeg-turbo do. Settling a second time once took that YCbCr, again with
-    // more components than the frame, to MultiBand, or failed in strict mode. The expected
-    // samples are those of the decoder before the colour changes.
-    let cases: [(usize, bool, &[u8], &[u8]); 4] = [
-        // components, APP14 after SOF, RGB output pixel, Luma output pixel
-        (1, false, &[60, 60, 60], &[60]),
-        (1, true, &[0, 0, 0], &[60]),
-        (2, false, &[0, 0, 0], &[60]),
-        (2, true, &[0, 0, 0], &[60]),
+fn an_adobe_ycck_flag_on_one_or_two_components_settles_the_same_each_time() {
+    // The frame has fewer components than YCbCr, which the decoder's rules take a YCCK flag for
+    // on three components. A flag read before the frame header gives way to the header's grey
+    // for one component. Otherwise strict mode fails, and lenient mode falls back to the colour
+    // space the component count implies: grey for one, two bands for two. Settling a second
+    // time gives the same answer.
+    let cases: [(usize, bool, Option<ColorSpace>); 4] = [
+        // components, APP14 after SOF, lenient colour space (strict fails when it differs
+        // from the strict one: `None` here means strict decodes too, as grey)
+        (1, false, None),
+        (1, true, Some(ColorSpace::Luma)),
+        (2, false, Some(ColorSpace::MultiBand(NonZeroU32::new(2).unwrap()))),
+        (2, true, Some(ColorSpace::MultiBand(NonZeroU32::new(2).unwrap())))
     ];
-    for (components, after_sof, rgb, luma) in cases {
+    for (components, after_sof, lenient) in cases {
         let mut data = frame(components, Some(2)).encode();
         if after_sof {
             data = app14_after_sof(&data);
         }
         for strict in [false, true] {
-            for (out, pixel) in [(ColorSpace::RGB, rgb), (ColorSpace::Luma, luma)] {
+            for out in [ColorSpace::RGB, ColorSpace::Luma] {
                 let what = format!("{components} components, after SOF {after_sof}, strict {strict}, {out:?}");
                 let mut decoder =
                     JpegDecoder::new_with_options(ZCursor::new(&data[..]), options(strict, out));
-                decoder.decode_headers().unwrap();
+                if strict && lenient.is_some() {
+                    assert!(decoder.decode_headers().is_err(), "{what}");
+                    assert_eq!(decoder.input_colorspace(), None, "{what}");
+                    assert!(decoder.decode().is_err(), "{what}");
+                    continue;
+                }
+                decoder.decode_headers().unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 let settled = decoder.input_colorspace();
+                assert_eq!(settled, Some(lenient.unwrap_or(ColorSpace::Luma)), "{what}");
                 let samples = decoder.decode().unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert_eq!(decoder.input_colorspace(), settled, "{what}");
-                assert_eq!(samples.len(), 16 * 16 * pixel.len(), "{what}");
-                for px in samples.chunks_exact(pixel.len()) {
-                    assert_eq!(px, pixel, "{what}");
+                if components == 1 {
+                    // Grey, whether the output is grey or RGB.
+                    assert_eq!(samples.len(), 16 * 16 * out.num_components(), "{what}");
+                    assert!(samples.iter().all(|&s| s == 60), "{what}");
                 }
             }
         }
