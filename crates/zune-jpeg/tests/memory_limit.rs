@@ -242,9 +242,8 @@ fn lenient(out: ColorSpace) -> DecoderOptions {
 
 /// The estimate is an upper bound of what a decode allocates, for every coding, sampling and
 /// output colour space, in the strict mode and in the lenient one, with the upsampling inverse
-/// DCT and without it, and a close one for progressive frames. (A few combinations of
-/// vertical subsampling and a grey output fail the strict mode on these images: the decoder
-/// reads more blocks than the scan has. The lenient mode decodes them.)
+/// DCT and without it, and a close one for progressive frames. Every combination decodes, in
+/// both modes.
 fn estimate_bounds_the_peak() {
     let samplings: &[&[(u8, u8)]] = &[
         &[(1, 1)],
@@ -307,8 +306,7 @@ fn estimate_bounds_the_peak() {
                             Ok(pixels) => {
                                 assert_eq!(pixels.len(), decoder.output_buffer_size().unwrap());
                             }
-                            Err(e) if strict => eprintln!("strict (idct {idct}): {frame:?} to {out:?}: {e:?}"),
-                            Err(e) => panic!("{frame:?} to {out:?} (idct {idct}): {e:?}")
+                            Err(e) => panic!("{frame:?} to {out:?} (strict {strict}, idct {idct}): {e:?}")
                         }
                     }
                 }
